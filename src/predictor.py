@@ -8,7 +8,7 @@ from PIL import Image
 import mediapipe as mp
 
 from .model import VisionFitModel
-from .utils import extract_mediapipe_features, recommend_size
+from .utils import PoseError, extract_mediapipe_features, recommend_size
 
 IMG_SIZE = 224
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
@@ -77,10 +77,9 @@ class VisionFitPredictor:
 
         # Extract landmark features
         lm_feats_raw = extract_mediapipe_features(bgr, self.landmark_cols, self.pose)
-        pose_detected = lm_feats_raw is not None
-
-        if not pose_detected:
-            lm_feats_raw = np.zeros(len(self.landmark_cols), dtype=np.float32)
+        if lm_feats_raw is None:
+            raise PoseError("No person detected. Use a clear, well-lit, "
+                            "front-facing full-body photo.")
 
         lm_scaled = self.lm_scaler.transform(lm_feats_raw.reshape(1, -1))
         lm_tensor = torch.tensor(lm_scaled, dtype=torch.float32).to(DEVICE)
@@ -103,6 +102,6 @@ class VisionFitPredictor:
             "measurements":  measurements,
             "sizes":         sizes,
             "inference_ms":  round((time.time() - t0) * 1000),
-            "pose_detected": pose_detected,
-            "annotated_image": bgr if pose_detected else None
+            "pose_detected": True,
+            "annotated_image": bgr
         }

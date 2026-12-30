@@ -15,6 +15,8 @@ interface PredictionResult {
   sizes: Sizes;
   inference_ms: number;
   pose_detected: boolean;
+  engine: string;
+  notes: string[];
 }
 
 const API_URL = 'http://localhost:8000';
@@ -44,6 +46,7 @@ function App() {
 
     const formData = new FormData();
     formData.append('file', selectedFile);
+    setResult(null);
 
     try {
       const response = await axios.post(`${API_URL}/predict`, formData, {
@@ -156,7 +159,12 @@ function App() {
                 </div>
               )}
 
-              <h3 style={{ fontSize: '1.1rem', color: 'var(--text-muted)', marginBottom: '16px' }}>Body Measurements</h3>
+              <div style={{ marginBottom: '20px', padding: '12px', borderRadius: '8px', background: 'rgba(255, 171, 0, 0.1)', color: '#ffab00', fontSize: '0.85rem' }}>
+                <p>Estimates from {result.engine}, not checked against tape measurements.</p>
+                {result.notes.map((note) => <p key={note} style={{ marginTop: '6px' }}>{note}</p>)}
+              </div>
+
+              <h3 style={{ fontSize: '1.1rem', color: 'var(--text-muted)', marginBottom: '16px' }}>Body Measurements (estimated)</h3>
               <div className="grid-measurements">
                 {Object.entries(result.measurements).map(([key, val]) => (
                   <div key={key} className="glass-card measurement-item">

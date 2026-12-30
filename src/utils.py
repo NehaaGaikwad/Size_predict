@@ -10,6 +10,24 @@ def calculate_distance(p1, p2):
     """Calculate Euclidean distance between two points."""
     return math.sqrt((p1[0] - p2[0])**2 + (p1[1] - p2[1])**2)
 
+class PoseError(ValueError):
+    """The photo cannot be measured: no person, body cut off, or side-on."""
+
+# Landmarks the features are computed from. MediaPipe still reports a position
+# for parts it cannot see, so each one must be visible and inside the frame.
+REQUIRED_LANDMARKS = {
+    "face":      ["NOSE"],
+    "shoulders": ["LEFT_SHOULDER", "RIGHT_SHOULDER"],
+    "elbows":    ["LEFT_ELBOW", "RIGHT_ELBOW"],
+    "wrists":    ["LEFT_WRIST", "RIGHT_WRIST"],
+    "hips":      ["LEFT_HIP", "RIGHT_HIP"],
+    "knees":     ["LEFT_KNEE", "RIGHT_KNEE"],
+    "ankles":    ["LEFT_ANKLE", "RIGHT_ANKLE"],
+}
+MIN_VISIBILITY = 0.5
+FRAME_MARGIN = 0.02          # fraction of the image a point may fall outside
+MIN_SHOULDER_TORSO = 0.35    # below this the person is turned side-on
+
 def extract_mediapipe_features(bgr_frame: np.ndarray,
                                 landmark_cols: list,
                                 pose_estimator) -> np.ndarray | None:
@@ -17,6 +35,7 @@ def extract_mediapipe_features(bgr_frame: np.ndarray,
     Runs MediaPipe on a BGR frame and returns a 1-D numpy array of landmark
     features aligned to `landmark_cols`.
     Returns None if no pose is detected.
+    Raises PoseError if a pose is found but is not good enough to measure.
     """
     h, w = bgr_frame.shape[:2]
     rgb  = cv2.cvtColor(bgr_frame, cv2.COLOR_BGR2RGB)
@@ -27,6 +46,20 @@ def extract_mediapipe_features(bgr_frame: np.ndarray,
 
     lm = res.pose_landmarks.landmark
     L  = mp_pose.PoseLandmark
+
+    def seen(name):
+        pt = lm[L[name].value]
+        return (pt.visibility >= MIN_VISIBILITY
+                and -FRAME_MARGIN <= pt.x <= 1 + FRAME_MARGIN
+                and -FRAME_MARGIN <= pt.y <= 1 + FRAME_MARGIN)
+
+    missing = [part for part, names in REQUIRED_LANDMARKS.items()
+               if not all(seen(n) for n in names)]
+    if missing:
+        raise PoseError(
+            f"Not clearly visible: {', '.join(missing)}. Use a front-facing "
+            "photo showing the whole body from head to feet, arms uncovered "
+            "by other objects.")
 
     def px(enum):
         pt = lm[enum.value]
@@ -50,6 +83,9 @@ def extract_mediapipe_features(bgr_frame: np.ndarray,
     right_arm  = calculate_distance(rs, re) + calculate_distance(re, rw_pt)
     head_to_ls = calculate_distance(nose, ls)
     ls_to_la   = calculate_distance(ls, la)
+
+    if shoulder_w < MIN_SHOULDER_TORSO * max(torso_l, torso_r):
+        raise PoseError("Body appears turned sideways. Face the camera directly.")
 
     ref = shoulder_w if shoulder_w > 0 else 1.0
 
@@ -122,23 +158,21 @@ def recommend_size(measurements: dict) -> dict:
     """
     Given a dict of predicted measurements (cm), return size per brand.
     """
-    chest_cm = measurements.get("chest_cm", 0)
-    waist_cm = measurements.get("waist_cm", 0)
     recommendations = {}
 
     for brand, chart in SIZE_CHARTS.items():
-        matched = "XXL"   # default fallback
-        for size, ranges in chart.items():
-            lo, hi = ranges["chest"]
-            if lo <= chest_cm < hi:
-                if "waist" in ranges:
-                    wlo, whi = ranges["waist"]
-                    if wlo <= waist_cm < whi:
-                        matched = size
-                        break
-                else:
-                    matched = size
-                    break
-        recommendations[brand] = matched
+        sizes = list(chart)
+        # Find the size band for each body part the chart covers. If they
+        # disagree, take the larger size so the garment is not too tight.
+        matches = []
+        for part in ("chest", "waist"):
+            if part not in chart[sizes[0]]:
+                continue
+            value = measurements[f"{part}_cm"]
+            matches.append(next(
+                (i for i, s in enumerate(sizes)
+                 if value < chart[s][part][1]),
+                len(sizes) - 1))
+        recommendations[brand] = sizes[max(matches)]
 
     return recommendations
