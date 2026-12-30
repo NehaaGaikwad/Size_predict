@@ -28,24 +28,77 @@ are that author's work.
 If valid original model files are placed in `models/`, the app uses the original
 MobileNetV2 + MLP model instead.
 
-## Quick start (Windows PowerShell)
+## How to run it (Windows 11)
 
-Needs Python 3.11, Node.js 24, git and about 3 GB of free disk.
+### 1. What to install first
+
+| Needed | Why | Install command |
+|---|---|---|
+| Python 3.11 | Backend and model | `winget install Python.Python.3.11` |
+| Node.js (LTS; tested with 24) | Website | `winget install OpenJS.NodeJS.LTS` |
+| Git | Clone this repository and one Python package | `winget install Git.Git` |
+| Visual C++ Redistributable | Required by PyTorch | `winget install Microsoft.VCRedist.2015+.x64` |
+| VS Code (optional) | Editor and terminal | `winget install Microsoft.VisualStudioCode` |
+
+Also needed: about 3 GB of free disk, 8 GB or more of RAM (tested with 16 GB),
+and an internet connection for the setup and first start. No NVIDIA GPU is
+needed. Close and reopen PowerShell after installing, so the new commands are
+found.
+
+### 2. Set up (once)
 
 ```powershell
 git clone https://github.com/NehaaGaikwad/Size_predict.git VisionFit
 cd VisionFit
+
+# Python environment and packages
 py -3.11 -m venv .venv
 .venv\Scripts\python.exe -m pip install -r requirements-windows.txt
+
+# Website packages
 cd frontend
 npm ci
 cd ..
-.venv\Scripts\python.exe scripts\download_model.py   # 1.6 GB, about an hour or more
+
+# Model weights: 1.6 GB, can take over an hour. Re-run to resume.
+.venv\Scripts\python.exe scripts\download_model.py
+```
+
+### 3. Run (every time)
+
+```powershell
 powershell -ExecutionPolicy Bypass -File .\start.ps1
 ```
 
-Then open http://localhost:5173. Full details and troubleshooting are in
-[LOCAL_SETUP.md](LOCAL_SETUP.md).
+Two windows open (backend and website), then http://localhost:5173. Loading the
+model takes 1 to 3 minutes. Upload a JPEG or PNG showing one person, facing the
+camera, head to feet. Press Ctrl+C in each window to stop.
+
+To start them by hand instead:
+
+```powershell
+.venv\Scripts\python.exe server.py      # terminal 1, in VisionFit
+npm run dev                             # terminal 2, in VisionFit\frontend
+```
+
+### 4. Check it works
+
+| Check | Expected |
+|---|---|
+| http://127.0.0.1:8000/ | `"model_loaded": true` |
+| `.venv\Scripts\python.exe -m unittest discover tests` | `OK` |
+
+### 5. If something goes wrong
+
+| Problem | Fix |
+|---|---|
+| `python`, `py`, `node` or `git` is not recognised | Reopen PowerShell after installing |
+| `Original VisionFit model not usable` at startup | Expected, ignore it |
+| `multihmr2.pt not found` | Run `scripts\download_model.py` |
+| Port 8000 or 5173 already in use | Close the earlier windows |
+| "running scripts is disabled" | Use the `-ExecutionPolicy Bypass` command above |
+
+More detail is in [LOCAL_SETUP.md](LOCAL_SETUP.md).
 
 ## What is used
 
