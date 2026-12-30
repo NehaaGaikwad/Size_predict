@@ -33,7 +33,7 @@ MobileNetV2 + MLP model instead.
 Needs Python 3.11, Node.js 24, git and about 3 GB of free disk.
 
 ```powershell
-git clone <this repository's URL> VisionFit
+git clone https://github.com/NehaaGaikwad/Size_predict.git VisionFit
 cd VisionFit
 py -3.11 -m venv .venv
 .venv\Scripts\python.exe -m pip install -r requirements-windows.txt
